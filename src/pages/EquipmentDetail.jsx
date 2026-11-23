@@ -81,6 +81,18 @@ export default function EquipmentDetail() {
     if (!editForm.name.trim()) { addToast('설비명을 입력하세요.', 'error'); return; }
     try {
       await equipmentDB.put({ ...editForm });
+      const tripChecklist = checklists[checklists.length - 1];
+      const selectedTemplate = templates.find((template) => String(template.id) === String(editForm.templateId));
+      if (editForm.workType === 'trip' && tripChecklist && !tripChecklist.templateId && selectedTemplate) {
+        await checklistDB.put({
+          ...tripChecklist,
+          templateId: selectedTemplate.id,
+          templateName: selectedTemplate.name,
+          templateVersion: selectedTemplate.version,
+          categories: JSON.parse(JSON.stringify(selectedTemplate.categories || [])),
+          knownTemplateItemIds: (selectedTemplate.categories || []).flatMap((category) => (category.items || []).map((item) => String(item.id))),
+        });
+      }
       window.dispatchEvent(new Event('equipment-updated'));
       addToast('설비 정보와 포함 모듈을 수정했습니다.', 'success');
       setShowEditModal(false);
@@ -177,7 +189,7 @@ export default function EquipmentDetail() {
     }
   }
 
-  const activeTemplate = templates.find((t) => t.id === editForm?.templateId) || templates[0];
+  const activeTemplate = templates.find((t) => t.id === editForm?.templateId) || (editForm?.workType === 'trip' ? null : templates[0]);
   const activeChecklist = checklists[checklists.length - 1];
   const activeChecklistStats = checklistStats.find(({ cl }) => cl.id === activeChecklist?.id);
 
@@ -246,7 +258,7 @@ export default function EquipmentDetail() {
         <div className="card-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <span className="card-title" style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
-              <span title={equipment.turnOnDate ? `TURN ON ${equipment.turnOnDate}` : 'TURN ON 미설정'} style={{ width: 11, height: 11, borderRadius: '50%', flexShrink: 0, background: equipment.turnOnDate ? 'var(--color-ok)' : 'var(--color-ng)' }} />
+              <span title={equipment.workType === 'trip' ? '출장 작업 (TURN ON 완료)' : (equipment.turnOnDate ? `TURN ON ${equipment.turnOnDate}` : 'TURN ON 미설정')} style={{ width: 11, height: 11, borderRadius: '50%', flexShrink: 0, background: (equipment.turnOnDate || equipment.workType === 'trip') ? 'var(--color-ok)' : 'var(--color-ng)' }} />
               ⚙️ {equipment.name}
             </span>
             <button className="btn btn-secondary btn-sm" onClick={openEditEquipment} title="설비 정보 및 포함 모듈 변경">
@@ -276,7 +288,7 @@ export default function EquipmentDetail() {
           {equipment.unit && <div><span style={{ color: 'var(--color-text-muted)' }}>호기: </span>{equipment.unit}호기</div>}
           {equipment.line && <div><span style={{ color: 'var(--color-text-muted)' }}>라인: </span>{equipment.line}</div>}
           {equipment.location && <div><span style={{ color: 'var(--color-text-muted)' }}>위치: </span>{equipment.location}</div>}
-          <div><span style={{ color: 'var(--color-text-muted)' }}>TURN ON: </span>{equipment.turnOnDate || '미설정'}</div>
+          <div><span style={{ color: 'var(--color-text-muted)' }}>TURN ON: </span>{equipment.workType === 'trip' ? '완료' : (equipment.turnOnDate || '미설정')}</div>
           <div><span style={{ color: 'var(--color-text-muted)' }}>프로그램 버전: </span>{equipment.programVersion || '미설정'}</div>
           <div>
             <span style={{ color: 'var(--color-text-muted)' }}>포함 모듈: </span>
@@ -488,10 +500,10 @@ export default function EquipmentDetail() {
               <input className="form-input" value={editForm.location || ''} onChange={(e) => setEditForm({ ...editForm, location: e.target.value })} />
             </div>
 
-            <div className="form-group">
+            {editForm.workType !== 'trip' && <div className="form-group">
               <label className="form-label">TURN ON 일자</label>
               <input className="form-input" type="date" value={editForm.turnOnDate || ''} onChange={(e) => setEditForm({ ...editForm, turnOnDate: e.target.value })} />
-            </div>
+            </div>}
 
             <div className="form-group">
               <label className="form-label">프로그램 버전</label>
@@ -508,7 +520,7 @@ export default function EquipmentDetail() {
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
                 <div>
                   <label className="form-label" style={{ margin: 0, fontSize: 14, fontWeight: 700 }}>
-                    🔧 포함되는 장비 / 모듈 선택
+                    {editForm.workType === 'trip' ? '📋 출장 리스트' : '🔧 포함되는 장비 / 모듈 선택'}
                   </label>
                   <div style={{ fontSize: 12, color: 'var(--color-text-muted)', marginTop: 2 }}>
                     선택된 모듈({editForm.includedCategories?.length || 0}개)에 엑셀 행이 새로 삽입되어도 설비 체크리스트에 자동 반영됩니다.
@@ -523,6 +535,25 @@ export default function EquipmentDetail() {
                   </button>
                 </div>
               </div>
+
+              {editForm.workType === 'trip' && (
+                <div className="form-group" style={{ marginBottom: 12 }}>
+                  <label className="form-label">출장 템플릿</label>
+                  <select
+                    className="form-select"
+                    value={editForm.templateId || ''}
+                    onChange={(event) => {
+                      const template = templates.find((item) => String(item.id) === event.target.value);
+                      const defaults = defaultInclusion(template);
+                      setEditForm({ ...editForm, templateId: event.target.value, ...defaults });
+                      setExpandedCats({});
+                    }}
+                  >
+                    <option value="">템플릿 없이 시작</option>
+                    {templates.map((template) => <option key={template.id} value={template.id}>{template.name} ({template.version})</option>)}
+                  </select>
+                </div>
+              )}
 
               {activeTemplate && (
                 <div style={{

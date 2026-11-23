@@ -15,8 +15,12 @@ function todayString() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+function folderDateLabel(folder) {
+  return folder.workType === 'trip' ? '양산일자' : '납품일';
+}
+
 const FOLDER_INHERIT_FIELDS = ['model', 'unit', 'line', 'location'];
-const EMPTY_FOLDER ={ name: '', model: '', unit: '', line: '', location: '', deliveryDate: '', memo: '' };
+const EMPTY_FOLDER ={ name: '', model: '', unit: '', line: '', location: '', deliveryDate: '', memo: '', workType: 'setup' };
 const EMPTY_EQUIPMENT = {
   name: '',
   model: '',
@@ -27,6 +31,7 @@ const EMPTY_EQUIPMENT = {
   programVersion: '',
   folderId: null,
   templateId: '',
+  workType: 'setup',
   includedCategories: [],
   includedItemIds: [],
   memo: '',
@@ -238,6 +243,31 @@ export default function EquipmentList() {
   // ───── 단위 설비 모달 처리 ─────
   const activeTemplate = templates.find((t) => t.id === eqForm.templateId) || templates[0];
 
+  async function createTripChecklist(equipmentId, templateId) {
+    const template = templates.find((item) => String(item.id) === String(templateId));
+    return checklistDB.add({
+      equipmentId,
+      templateId: template?.id || null,
+      templateName: template?.name || '출장 작업',
+      templateVersion: template?.version || 'v1.0',
+      categories: JSON.parse(JSON.stringify(template?.categories || [])),
+      knownTemplateItemIds: (template?.categories || []).flatMap((category) => (category.items || []).map((item) => String(item.id))),
+      createdAt: new Date().toISOString(),
+    });
+  }
+
+  function handleTemplateChange(templateId) {
+    const template = templates.find((t) => String(t.id) === templateId);
+    const { includedCategories, includedItemIds } = defaultInclusion(template);
+    setEqForm((form) => ({
+      ...form,
+      templateId,
+      includedCategories,
+      includedItemIds,
+    }));
+    setExpandedCats({});
+  }
+
   function openAddEquipment(presetFolderId = currentFolderId) {
     setEditEqItem(null);
     const defTpl = templates[0];
@@ -253,6 +283,7 @@ export default function EquipmentList() {
       unit: parentFolder?.unit || '',
       line: parentFolder?.line || '',
       location: parentFolder?.location || '',
+      workType: parentFolder?.workType || 'setup',
       templateId: defTpl ? String(defTpl.id) : '',
       includedCategories: allCatNames,
       includedItemIds: allItemIds,
@@ -292,7 +323,8 @@ export default function EquipmentList() {
         await equipmentDB.put({ ...editEqItem, ...eqForm });
         addToast('설비 정보를 수정했습니다.', 'success');
       } else {
-        await equipmentDB.add({ ...eqForm });
+        const equipmentId = await equipmentDB.add({ ...eqForm });
+        if (eqForm.workType === 'trip') await createTripChecklist(equipmentId, eqForm.templateId);
         addToast('설비를 추가했습니다.', 'success');
       }
       await load();
@@ -329,19 +361,22 @@ export default function EquipmentList() {
 
     const defTpl = templates[0];
     const { includedCategories: allCatNames, includedItemIds: allItemIds } = defaultInclusion(defTpl);
+    const isTripFolder = currentFolder?.workType === 'trip';
 
     for (const name of lines) {
-      await equipmentDB.add({
+      const equipmentId = await equipmentDB.add({
         name,
         folderId: currentFolderId,
         model: currentFolder?.model || '',
         unit: currentFolder?.unit || '',
         line: currentFolder?.line || '',
         location: currentFolder?.location || '',
-        templateId: defTpl ? String(defTpl.id) : '',
-        includedCategories: allCatNames,
-        includedItemIds: allItemIds,
+        workType: isTripFolder ? 'trip' : 'setup',
+        templateId: isTripFolder ? '' : (defTpl ? String(defTpl.id) : ''),
+        includedCategories: isTripFolder ? [] : allCatNames,
+        includedItemIds: isTripFolder ? [] : allItemIds,
       });
+      if (isTripFolder) await createTripChecklist(equipmentId, defTpl?.id);
     }
 
     addToast(`하위 단위 설비 ${lines.length}대를 일괄 생성했습니다!`, 'success');
@@ -377,17 +412,23 @@ export default function EquipmentList() {
 
   function renderFolderCard(fd, completed) {
     const prog = folderProgressMap[fd.id] || { pct: 0, count: 0, ng: 0 };
+    const isTripFolder = fd.workType === 'trip';
+    const folderColor = isTripFolder ? '#2563eb' : '#f59e0b';
+    const folderFill = isTripFolder ? '#dbeafe' : '#fef3c7';
     return (
       <div
         key={fd.id}
         className="equipment-card"
-        style={{ borderLeft: `4px solid ${completed ? '#94a3b8' : '#f59e0b'}`, background: '#fff', opacity: completed ? 0.85 : 1 }}
+        style={{ borderLeft: `4px solid ${folderColor}`, background: '#fff', opacity: completed ? 0.7 : 1 }}
         onClick={() => setCurrentFolderId(fd.id)}
       >
         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 4 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Folder size={22} color={completed ? '#94a3b8' : '#f59e0b'} fill={completed ? '#f1f5f9' : '#fef3c7'} />
+            <Folder size={22} color={folderColor} fill={folderFill} />
             <span style={{ fontSize: 16, fontWeight: 700 }}>{fd.name}</span>
+            <span className="badge badge-na" style={{ fontSize: 11 }}>
+              {fd.workType === 'trip' ? '출장 작업' : '사내 셋업'}
+            </span>
           </div>
           <span className="badge badge-na" style={{ fontSize: 11 }}>
             하위 {prog.count}대
@@ -395,7 +436,7 @@ export default function EquipmentList() {
         </div>
 
         <div className="equipment-card-meta">
-          {[fd.model, fd.unit && `${fd.unit}호기`, fd.line, fd.location, fd.deliveryDate && `납품일 ${fd.deliveryDate}`].filter(Boolean).join(' · ')}
+          {[fd.model, fd.unit && `${fd.unit}호기`, fd.line, fd.location, fd.deliveryDate && `${folderDateLabel(fd)} ${fd.deliveryDate}`].filter(Boolean).join(' · ')}
         </div>
 
         {/* 폴더 종합 진행률 */}
@@ -531,7 +572,7 @@ export default function EquipmentList() {
                 <div>
                   <div style={{ fontSize: 18, fontWeight: 700 }}>{currentFolder.name}</div>
                   <div style={{ fontSize: 13, color: 'var(--color-text-muted)', marginTop: 2 }}>
-                    {[currentFolder.model, currentFolder.unit && `${currentFolder.unit}호기`, currentFolder.line, currentFolder.location, currentFolder.deliveryDate && `납품일 ${currentFolder.deliveryDate}`].filter(Boolean).join(' · ')}
+                    {[currentFolder.model, currentFolder.unit && `${currentFolder.unit}호기`, currentFolder.line, currentFolder.location, currentFolder.deliveryDate && `${folderDateLabel(currentFolder)} ${currentFolder.deliveryDate}`].filter(Boolean).join(' · ')}
                     {currentFolder.memo && ` | ${currentFolder.memo}`}
                   </div>
                 </div>
@@ -539,6 +580,9 @@ export default function EquipmentList() {
 
               {/* 액션 버튼들 */}
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button className="btn btn-secondary btn-sm" onClick={() => openEditFolder(currentFolder)}>
+                  <Pencil size={14} /> 그룹 정보 수정
+                </button>
                 <button className="btn btn-secondary btn-sm" onClick={openBatchAdd} title="LOADER, BUFFER 등 기본 단위설비 일괄 등록">
                   <Sparkles size={14} /> 하위 설비 빠른 일괄 추가
                 </button>
@@ -686,7 +730,7 @@ export default function EquipmentList() {
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 4 }}>
                     <div className="equipment-card-name" style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 15 }}>
-                      <span title={eq.turnOnDate ? `TURN ON ${eq.turnOnDate}` : 'TURN ON 미설정'} style={{ width: 10, height: 10, borderRadius: '50%', flexShrink: 0, background: eq.turnOnDate ? 'var(--color-ok)' : 'var(--color-ng)' }} />
+                      <span title={eq.workType === 'trip' ? '출장 작업 (TURN ON 완료)' : (eq.turnOnDate ? `TURN ON ${eq.turnOnDate}` : 'TURN ON 미설정')} style={{ width: 10, height: 10, borderRadius: '50%', flexShrink: 0, background: (eq.turnOnDate || eq.workType === 'trip') ? 'var(--color-ok)' : 'var(--color-ng)' }} />
                       {eq.name}
                     </div>
                     <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-primary)' }}>
@@ -763,13 +807,24 @@ export default function EquipmentList() {
             </div>
 
             <div className="form-group">
-              <label className="form-label">납품일</label>
+              <label className="form-label">{folderForm.workType === 'trip' ? '양산일자' : '납품일'}</label>
               <input
                 className="form-input"
                 type="date"
                 value={folderForm.deliveryDate || ''}
                 onChange={(e) => setFolderForm({ ...folderForm, deliveryDate: e.target.value })}
               />
+            </div>
+
+            <div className="form-group">
+              <label className="form-label">그룹 구분 *</label>
+              <select className="form-select" value={folderForm.workType || 'setup'} onChange={(e) => setFolderForm({ ...folderForm, workType: e.target.value })}>
+                <option value="setup">사내 셋업</option>
+                <option value="trip">출장 작업</option>
+              </select>
+              <div style={{ fontSize: 12, color: 'var(--color-text-muted)', marginTop: 4 }}>
+                출장 작업 그룹의 단위 설비는 템플릿 없이 빈 작업 체크리스트로 시작합니다.
+              </div>
             </div>
 
             <div className="form-group">
@@ -876,10 +931,10 @@ export default function EquipmentList() {
               <input className="form-input" value={eqForm.location} onChange={(e) => setEqForm({ ...eqForm, location: e.target.value })} placeholder="예: 1공장 2층" />
             </div>
 
-            <div className="form-group">
+            {eqForm.workType !== 'trip' && <div className="form-group">
               <label className="form-label">TURN ON 일자</label>
               <input className="form-input" type="date" value={eqForm.turnOnDate || ''} onChange={(e) => setEqForm({ ...eqForm, turnOnDate: e.target.value })} />
-            </div>
+            </div>}
 
             <div className="form-group">
               <label className="form-label">프로그램 버전</label>
@@ -889,6 +944,24 @@ export default function EquipmentList() {
             <div className="form-group">
               <label className="form-label">메모</label>
               <input className="form-input" value={eqForm.memo || ''} onChange={(e) => setEqForm({ ...eqForm, memo: e.target.value })} />
+            </div>
+
+            <div className="form-group">
+              <label className="form-label">템플릿 *</label>
+              <select
+                className="form-select"
+                value={eqForm.templateId}
+                onChange={(e) => handleTemplateChange(e.target.value)}
+              >
+                {templates.map((template) => (
+                  <option key={template.id} value={template.id}>
+                    {template.name} ({template.version})
+                  </option>
+                ))}
+              </select>
+              <div style={{ fontSize: 12, color: 'var(--color-text-muted)', marginTop: 4 }}>
+                출장 작업용 템플릿을 선택하면 아래 작업 항목도 그 템플릿 기준으로 구성됩니다.
+              </div>
             </div>
 
             {/* 포함 모듈/카테고리 선택 */}

@@ -32,7 +32,8 @@ export default function App() {
           <ToastProvider>
             <Layout>
               <Routes>
-                <Route path="/" element={<Dashboard />} />
+                <Route path="/" element={<EquipmentList />} />
+                <Route path="/dashboard" element={<Dashboard />} />
                 <Route path="/equipments" element={<EquipmentList />} />
                 <Route path="/equipments/:id" element={<EquipmentDetail />} />
                 <Route path="/equipments/:equipmentId/checklist/:checklistId" element={<ChecklistPage />} />

@@ -7,7 +7,7 @@ import { exportChecklistToExcel } from '../utils/excel';
 import { useToast } from '../components/ToastProvider';
 import {
   ArrowLeft, Download, ChevronDown, ChevronRight,
-  Camera, Trash2, Filter, AlertTriangle, RefreshCw, Sparkles, CheckCircle
+  Camera, Trash2, Filter, AlertTriangle, RefreshCw, Sparkles, CheckCircle, Plus
 } from 'lucide-react';
 
 const STATUS_OPTIONS = [
@@ -36,6 +36,8 @@ export default function ChecklistPage({ embedded = false, equipmentId: embeddedE
   const [completedOnLoad, setCompletedOnLoad] = useState(new Set());
   const [saving, setSaving] = useState(false);
   const [lastSaved, setLastSaved] = useState(null);
+  const [showAddWork, setShowAddWork] = useState(false);
+  const [workForm, setWorkForm] = useState({ category: '출장 작업', name: '', criteria: '' });
   const saveTimer = useRef(null);
   const resultsRef = useRef(results);
   useEffect(() => { resultsRef.current = results; }, [results]);
@@ -74,7 +76,7 @@ export default function ChecklistPage({ embedded = false, equipmentId: embeddedE
     setPhotos(photoMap);
 
     // 🌟 최신 마스터 템플릿과 자동 동기화 (행 삽입 등 신규 항목 반영)
-    const masterTpl = tpls.find((t) => t.id === cl.templateId) || tpls[0];
+    const masterTpl = cl.templateId ? tpls.find((t) => t.id === cl.templateId) : null;
     let nextCl = cl;
     let needsSave = false;
     if (masterTpl) {
@@ -143,7 +145,7 @@ export default function ChecklistPage({ embedded = false, equipmentId: embeddedE
   // 수동 템플릿 재동기화 버튼
   async function handleManualSync() {
     const tpls = await templateDB.getAll();
-    const masterTpl = tpls.find((t) => t.id === checklist.templateId) || tpls[0];
+    const masterTpl = checklist.templateId ? tpls.find((t) => t.id === checklist.templateId) : null;
     if (!masterTpl) {
       addToast('동기화할 마스터 템플릿이 없습니다.', 'error');
       return;
@@ -278,6 +280,37 @@ export default function ChecklistPage({ embedded = false, equipmentId: embeddedE
   }
 
   // 직접 펼치거나 접은 카테고리는 그 상태를 유지 (자동 접힘보다 우선)
+  async function handleAddWork() {
+    const categoryName = workForm.category.trim() || '출장 작업';
+    const itemName = workForm.name.trim();
+    if (!itemName) {
+      addToast('작업 내용을 입력하세요.', 'error');
+      return;
+    }
+
+    const item = {
+      id: `WORK_${Date.now()}`,
+      name: itemName,
+      criteria: workForm.criteria.trim(),
+      inputType: 'status',
+      required: false,
+    };
+    const existingCategory = (checklist.categories || []).find((category) => category.name === categoryName);
+    const categories = existingCategory
+      ? checklist.categories.map((category) => category.name === categoryName
+        ? { ...category, items: [...(category.items || []), item] }
+        : category)
+      : [...(checklist.categories || []), { name: categoryName, items: [item] }];
+    const updatedChecklist = { ...checklist, categories };
+
+    await checklistDB.put(updatedChecklist);
+    setChecklist(updatedChecklist);
+    setCollapsed((current) => ({ ...current, [categoryName]: false }));
+    setWorkForm({ category: categoryName, name: '', criteria: '' });
+    setShowAddWork(false);
+    addToast('출장 작업을 추가했습니다.', 'success');
+  }
+
   function toggleCollapse(catName, isOpen) {
     setCollapsed((prev) => ({ ...prev, [catName]: isOpen }));
   }
@@ -304,8 +337,13 @@ export default function ChecklistPage({ embedded = false, equipmentId: embeddedE
           <ArrowLeft size={15} /> 뒤로
         </button>
         <div style={{ flex: 1 }} />
-        <button className="btn btn-secondary btn-sm" onClick={handleManualSync} title="마스터 템플릿의 신규 추가 항목 동기화">
-          <RefreshCw size={14} /> 템플릿 변경 동기화
+        {checklist.templateId && (
+          <button className="btn btn-secondary btn-sm" onClick={handleManualSync} title="마스터 템플릿의 신규 추가 항목 동기화">
+            <RefreshCw size={14} /> 템플릿 변경 동기화
+          </button>
+        )}
+        <button className="btn btn-primary btn-sm" onClick={() => setShowAddWork(true)}>
+          <Plus size={15} /> 작업 추가
         </button>
         <button className="btn btn-secondary btn-sm" onClick={handleExport}>
           <Download size={15} /> 엑셀 내보내기
@@ -420,6 +458,33 @@ export default function ChecklistPage({ embedded = false, equipmentId: embeddedE
           </div>
         );
       })}
+
+      {showAddWork && (
+        <div className="modal-overlay" onClick={() => setShowAddWork(false)}>
+          <div className="modal" onClick={(event) => event.stopPropagation()}>
+            <div className="modal-header">
+              <span className="modal-title">출장 작업 추가</span>
+              <button className="modal-close" onClick={() => setShowAddWork(false)}>×</button>
+            </div>
+            <div className="form-group">
+              <label className="form-label">작업 구분</label>
+              <input className="form-input" value={workForm.category} onChange={(event) => setWorkForm({ ...workForm, category: event.target.value })} placeholder="예: 설치, 점검, 고객 요청" />
+            </div>
+            <div className="form-group">
+              <label className="form-label">작업 내용 *</label>
+              <input className="form-input" autoFocus value={workForm.name} onChange={(event) => setWorkForm({ ...workForm, name: event.target.value })} placeholder="예: 현장 네트워크 연결 확인" />
+            </div>
+            <div className="form-group">
+              <label className="form-label">확인 기준 / 메모</label>
+              <textarea className="form-input" rows={2} value={workForm.criteria} onChange={(event) => setWorkForm({ ...workForm, criteria: event.target.value })} />
+            </div>
+            <div className="modal-footer">
+              <button className="btn btn-secondary" onClick={() => setShowAddWork(false)}>취소</button>
+              <button className="btn btn-primary" onClick={handleAddWork}>추가</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

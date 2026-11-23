@@ -154,7 +154,7 @@ export default function Dashboard() {
             {ngGroups.map(({ eq, parentFolder, items }) => (
               <div key={eq.id} style={{ border: '1px solid #fecaca', borderRadius: 8, overflow: 'hidden' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', background: 'var(--color-ng-bg, #fef2f2)', flexWrap: 'wrap' }}>
-                  <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><span title={eq.turnOnDate ? `TURN ON ${eq.turnOnDate}` : 'TURN ON 미설정'} style={{ width: 9, height: 9, borderRadius: '50%', background: eq.turnOnDate ? 'var(--color-ok)' : 'var(--color-ng)' }} />{eq.name}</strong>
+                  <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><span title={eq.workType === 'trip' ? '출장 작업 (TURN ON 완료)' : (eq.turnOnDate ? `TURN ON ${eq.turnOnDate}` : 'TURN ON 미설정')} style={{ width: 9, height: 9, borderRadius: '50%', background: (eq.turnOnDate || eq.workType === 'trip') ? 'var(--color-ok)' : 'var(--color-ng)' }} />{eq.name}</strong>
                   {parentFolder && <span style={{ color: 'var(--color-text-muted)', fontSize: 13 }}>{parentFolder.name}</span>}
                   <span className="badge badge-ng">{items.length}</span>
                   <button className="btn btn-sm btn-secondary" style={{ marginLeft: 'auto' }} onClick={() => navigate(`/equipments/${eq.id}`)}>설비 보기 →</button>
@@ -192,7 +192,7 @@ export default function Dashboard() {
               >
                 <AlertTriangle size={18} color="var(--color-ng)" style={{ flexShrink: 0, marginTop: 1 }} />
                 <span style={{ flex: 1 }}>
-                  <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><span title={eq.turnOnDate ? `TURN ON ${eq.turnOnDate}` : 'TURN ON 미설정'} style={{ width: 9, height: 9, borderRadius: '50%', background: eq.turnOnDate ? 'var(--color-ok)' : 'var(--color-ng)' }} />{eq.name}</strong>
+                  <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><span title={eq.workType === 'trip' ? '출장 작업 (TURN ON 완료)' : (eq.turnOnDate ? `TURN ON ${eq.turnOnDate}` : 'TURN ON 미설정')} style={{ width: 9, height: 9, borderRadius: '50%', background: (eq.turnOnDate || eq.workType === 'trip') ? 'var(--color-ok)' : 'var(--color-ng)' }} />{eq.name}</strong>
                   {parentFolder && <span style={{ color: 'var(--color-text-muted)' }}> · {parentFolder.name}</span>}
                   <span style={{ display: 'block', marginTop: 3, fontSize: 14 }}>{categoryName} · {item.name}</span>
                   {(result.note || result.inspector || result.updatedAt) && (
@@ -254,7 +254,7 @@ export default function Dashboard() {
                         <span style={{ color: 'var(--color-text-muted)', fontSize: 13 }}>- (단독 설비)</span>
                       )}
                     </td>
-                    <td style={{ fontWeight: 600 }}><span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><span title={eq.turnOnDate ? `TURN ON ${eq.turnOnDate}` : 'TURN ON 미설정'} style={{ width: 9, height: 9, borderRadius: '50%', background: eq.turnOnDate ? 'var(--color-ok)' : 'var(--color-ng)' }} />{eq.name}</span></td>
+                    <td style={{ fontWeight: 600 }}><span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><span title={eq.workType === 'trip' ? '출장 작업 (TURN ON 완료)' : (eq.turnOnDate ? `TURN ON ${eq.turnOnDate}` : 'TURN ON 미설정')} style={{ width: 9, height: 9, borderRadius: '50%', background: (eq.turnOnDate || eq.workType === 'trip') ? 'var(--color-ok)' : 'var(--color-ng)' }} />{eq.name}</span></td>
                     <td style={{ minWidth: 140 }}>
                       {hasChecklist ? (
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>

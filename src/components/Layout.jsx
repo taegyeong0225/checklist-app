@@ -7,8 +7,8 @@ import { equipmentDB, exportAllData, importAllData } from '../utils/db';
 import { useToast } from './ToastProvider';
 
 const NAV_ITEMS = [
-  { to: '/', label: '대시보드', icon: LayoutDashboard },
-  { to: '/equipments', label: '설비 목록', icon: Server },
+  { to: '/', label: '설비 목록', icon: Server },
+  { to: '/dashboard', label: '대시보드', icon: LayoutDashboard },
   { to: '/templates', label: '템플릿 관리', icon: ClipboardList },
   { to: '/issues', label: '이슈 리스트', icon: Wrench },
 ];
@@ -132,7 +132,8 @@ export default function Layout({ children }) {
 function PageTitle() {
   const { pathname } = useLocation();
   const map = {
-    '/': '대시보드',
+    '/': '설비 목록',
+    '/dashboard': '대시보드',
     '/equipments': '설비 목록',
     '/templates': '템플릿 관리',
     '/issues': '이슈 리스트',
